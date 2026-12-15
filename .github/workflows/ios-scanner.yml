@@ -5,6 +5,11 @@ name: iOS — приложение Обмер
 
 on:
   workflow_dispatch:
+  # ночью Mac свободнее: 01:37, 04:37 и 07:37 по Эстонии (зимой)
+  schedule:
+    - cron: "37 23 * * *"
+    - cron: "37 2 * * *"
+    - cron: "37 5 * * *"
   push:
     paths:
       - "ios-scanner/**"
@@ -20,20 +25,32 @@ permissions:
   contents: read
 
 jobs:
-  # временно: каким машинам GitHub даёт работать (15.12.2026 macOS не выдавались)
-  mashiny:
+  # ночной запуск нужен, только если этому коммиту ещё ни разу не дали Mac
+  nuzhno:
     if: github.repository == 'dizain-proekt/obmer-ios'
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, macos-14, macos-26, macos-15-intel]
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 3
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    outputs:
+      go: ${{ steps.q.outputs.go }}
     steps:
-      - run: uname -a
+      - id: q
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          go=true
+          if [ "${{ github.event_name }}" = schedule ]; then
+            for id in $(gh api "repos/$GH_REPO/actions/runs?head_sha=$GITHUB_SHA&per_page=50" --jq '.workflow_runs[].id'); do
+              n=$(gh api "repos/$GH_REPO/actions/runs/$id/jobs?filter=all" --jq '[.jobs[]|select(.name=="test" and (.runner_name//"")!="")]|length')
+              [ "$n" -gt 0 ] && go=false
+            done
+          fi
+          echo "go=$go" | tee -a "$GITHUB_OUTPUT"
 
   build:
-    if: github.repository == 'dizain-proekt/obmer-ios'
+    needs: nuzhno
+    if: needs.nuzhno.outputs.go == 'true'
     runs-on: macos-15
     defaults:
       run:
@@ -72,7 +89,8 @@ jobs:
   # 0.7.3: автотесты на симуляторе iPhone — юнит-тесты точности и сквозной UI-тест «План застройщика»
   # со снимками экрана и видео. Только вручную и на ветках obmer-* (минуты macOS дорогие).
   test:
-    if: github.repository == 'dizain-proekt/obmer-ios' && (github.event_name == 'workflow_dispatch' || startsWith(github.ref_name, 'obmer-'))
+    needs: nuzhno
+    if: needs.nuzhno.outputs.go == 'true' && (github.event_name == 'workflow_dispatch' || startsWith(github.ref_name, 'obmer-'))
     runs-on: macos-15
     timeout-minutes: 90
     defaults:
