@@ -22,7 +22,7 @@ permissions:
 jobs:
   build:
     if: github.repository == 'dizain-proekt/obmer-ios'
-    runs-on: macos-15
+    runs-on: macos-15-intel  # очередь на arm64 (macos-15) 15.12.2026 не двигалась
     defaults:
       run:
         working-directory: ios-scanner
@@ -61,7 +61,7 @@ jobs:
   # со снимками экрана и видео. Только вручную и на ветках obmer-* (минуты macOS дорогие).
   test:
     if: github.repository == 'dizain-proekt/obmer-ios' && (github.event_name == 'workflow_dispatch' || startsWith(github.ref_name, 'obmer-'))
-    runs-on: macos-15
+    runs-on: macos-15-intel  # очередь на arm64 (macos-15) 15.12.2026 не двигалась
     timeout-minutes: 90
     defaults:
       run:
