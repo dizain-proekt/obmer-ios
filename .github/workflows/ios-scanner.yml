@@ -20,9 +20,21 @@ permissions:
   contents: read
 
 jobs:
+  # временно: каким машинам GitHub даёт работать (15.12.2026 macOS не выдавались)
+  mashiny:
+    if: github.repository == 'dizain-proekt/obmer-ios'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-14, macos-26, macos-15-intel]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 3
+    steps:
+      - run: uname -a
+
   build:
     if: github.repository == 'dizain-proekt/obmer-ios'
-    runs-on: macos-15-intel  # очередь на arm64 (macos-15) 15.12.2026 не двигалась
+    runs-on: macos-15
     defaults:
       run:
         working-directory: ios-scanner
@@ -61,7 +73,7 @@ jobs:
   # со снимками экрана и видео. Только вручную и на ветках obmer-* (минуты macOS дорогие).
   test:
     if: github.repository == 'dizain-proekt/obmer-ios' && (github.event_name == 'workflow_dispatch' || startsWith(github.ref_name, 'obmer-'))
-    runs-on: macos-15-intel  # очередь на arm64 (macos-15) 15.12.2026 не двигалась
+    runs-on: macos-15
     timeout-minutes: 90
     defaults:
       run:
