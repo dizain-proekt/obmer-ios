@@ -1,0 +1,89 @@
+# Описание проекта Xcode. Сам проект (.xcodeproj) создаёт программа XcodeGen
+# на облачном Mac во время сборки — на Windows его хранить не нужно.
+name: DPScanner
+options:
+  bundleIdPrefix: ru.dizainproekt
+  developmentLanguage: ru
+  deploymentTarget:
+    iOS: "17.0"
+targets:
+  DPScanner:
+    type: application
+    platform: iOS
+    sources:
+      - path: Scanner
+        excludes:
+          - Info.plist
+    info:
+      path: Scanner/Info.plist
+      properties:
+        CFBundleDisplayName: Обмер
+        CFBundleShortVersionString: "0.7.4"
+        CFBundleVersion: "24"
+        # Русский язык приложения: системные подсказки RoomPlan тоже станут русскими
+        CFBundleDevelopmentRegion: ru
+        CFBundleLocalizations: [ru]
+        NSCameraUsageDescription: Камера и LiDAR нужны, чтобы обмерить комнату.
+        UILaunchScreen: {}
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
+        UIRequiredDeviceCapabilities: [arkit]
+        UIRequiresFullScreen: true
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait]
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ru.dizainproekt.scanner
+        TARGETED_DEVICE_FAMILY: "1,2"
+        SWIFT_VERSION: "5.0"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        CODE_SIGNING_ALLOWED: "NO"
+        CODE_SIGNING_REQUIRED: "NO"
+        CODE_SIGN_IDENTITY: ""
+      configs:
+        # разбор плана — тяжёлые циклы по пикселям: без оптимизации автотест шёл бы минутами
+        Debug:
+          SWIFT_OPTIMIZATION_LEVEL: "-O"
+          ENABLE_TESTABILITY: "YES"
+  # 0.7.3: автотесты на симуляторе (GitHub Actions, задание ui-test)
+  DPScannerTests:
+    type: bundle.unit-test
+    platform: iOS
+    sources:
+      - path: Tests/Unit
+      - path: Tests/Shared
+      - path: Tests/fixtures
+        buildPhase: resources
+    dependencies:
+      - target: DPScanner
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: ru.dizainproekt.scanner.tests
+        SWIFT_VERSION: "5.0"
+        CODE_SIGNING_ALLOWED: "NO"
+  DPScannerUITests:
+    type: bundle.ui-testing
+    platform: iOS
+    sources:
+      - path: Tests/UI
+      - path: Tests/Shared
+      - path: Tests/fixtures
+        buildPhase: resources
+    dependencies:
+      - target: DPScanner
+    settings:
+      base:
+        GENERATE_INFOPLIST_FILE: YES
+        PRODUCT_BUNDLE_IDENTIFIER: ru.dizainproekt.scanner.uitests
+        SWIFT_VERSION: "5.0"
+        CODE_SIGNING_ALLOWED: "NO"
+schemes:
+  DPScanner:
+    build:
+      targets:
+        DPScanner: all
+    test:
+      targets:
+        - DPScannerTests
+        - DPScannerUITests

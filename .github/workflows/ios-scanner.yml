@@ -1,0 +1,180 @@
+# Сборка приложения «Обмер» для iPhone на облачном Mac (GitHub Actions).
+# Результат — неподписанный файл DPScanner-unsigned.ipa во вкладке Actions → артефакты.
+# Собирается в открытом проекте obmer-ios: там минуты macOS бесплатные.
+name: iOS — приложение Обмер
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "ios-scanner/**"
+      - ".github/workflows/ios-scanner.yml"
+
+# новый push в ту же ветку отменяет ещё идущий прогон (экономия минут macOS)
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+
+# сборке хватает чтения кода; секретов и ключей у неё нет
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.repository == 'dizain-proekt/obmer-ios'
+    runs-on: macos-15
+    defaults:
+      run:
+        working-directory: ios-scanner
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Установить XcodeGen
+        run: brew install xcodegen
+
+      - name: Создать проект Xcode
+        run: xcodegen generate
+
+      - name: Собрать
+        run: |
+          xcodebuild -project DPScanner.xcodeproj -target DPScanner \
+            -configuration Release -sdk iphoneos \
+            SYMROOT="$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build
+
+      - name: Упаковать в .ipa
+        run: |
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/DPScanner.app Payload/
+          zip -qr DPScanner-unsigned.ipa Payload
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: DPScanner-unsigned-ipa
+          retention-days: 14
+          path: ios-scanner/DPScanner-unsigned.ipa
+
+  # 0.7.3: автотесты на симуляторе iPhone — юнит-тесты точности и сквозной UI-тест «План застройщика»
+  # со снимками экрана и видео. Только вручную и на ветках obmer-* (минуты macOS дорогие).
+  test:
+    if: github.repository == 'dizain-proekt/obmer-ios' && (github.event_name == 'workflow_dispatch' || startsWith(github.ref_name, 'obmer-'))
+    runs-on: macos-15
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: ios-scanner
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          persist-credentials: false
+
+      - name: Установить XcodeGen
+        run: brew install xcodegen
+
+      - name: Создать проект Xcode
+        run: xcodegen generate
+
+      # какие значки есть уже на iOS 17: на новом симуляторе есть все, а на телефоне может не быть
+      - name: Значки по версиям iOS
+        run: |
+          F=/System/Library/CoreServices/CoreGlyphs.bundle/Contents/Resources/name_availability.plist
+          plutil -convert json -o "$RUNNER_TEMP/glyphs.json" "$F" || true
+          python3 - "$RUNNER_TEMP/glyphs.json" <<'PY' || true
+          import json, sys, re, glob
+          d = json.load(open(sys.argv[1]))
+          sym, rel = d["symbols"], d["year_to_release"]
+          used = set()
+          for f in glob.glob("Scanner/*.swift"):
+              for s in re.findall(r'"([a-z0-9]+(?:\.[a-z0-9]+)*)"', open(f, encoding="utf-8").read()):
+                  if s in sym: used.add(s)
+          for s in sorted(used | {"frying.pan", "window.casement", "teddybear", "hanger"}):
+              ios = rel.get(sym.get(s, ""), {}).get("iOS", "нет такого")
+              v = [int(x) for x in ios.split(".")] if ios[0].isdigit() else [99]
+              print("[значок]", s, ios, "" if v <= [17, 0] else "<-- НОВЕЕ iOS 17.0")
+          PY
+
+      - name: Запустить симулятор iPhone
+        run: |
+          UDID=$(xcrun simctl list devices available -j | python3 -c "
+          import json, sys
+          d = json.load(sys.stdin)['devices']
+          c = [x for k, v in d.items() if 'iOS' in k for x in v if x['name'].startswith('iPhone')]
+          pref = [x for x in c if x['name'] in ('iPhone 16', 'iPhone 15', 'iPhone 16 Pro')]
+          print((pref or c)[0]['udid'])")
+          echo "UDID=$UDID" >> "$GITHUB_ENV"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl list devices | grep "$UDID"
+
+      - name: Начать запись экрана
+        run: |
+          nohup xcrun simctl io "$UDID" recordVideo --codec h264 --force "$RUNNER_TEMP/ui-test.mov" > "$RUNNER_TEMP/rec.log" 2>&1 &
+          echo $! > "$RUNNER_TEMP/rec.pid"
+          sleep 2
+
+      - name: Тесты
+        run: |
+          set -o pipefail
+          mkdir -p "$RUNNER_TEMP/shots"
+          TEST_RUNNER_SCREENSHOT_DIR="$RUNNER_TEMP/shots" xcodebuild test \
+            -project DPScanner.xcodeproj -scheme DPScanner \
+            -destination "id=$UDID" -derivedDataPath "$RUNNER_TEMP/dd" \
+            -resultBundlePath "$RUNNER_TEMP/Tests.xcresult" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tee "$RUNNER_TEMP/xcodebuild.log" \
+            | grep -E "Test Case|error:|failed|passed|\[точность\]|\[рамки\]|XCTAssert|Executed" || exit 1
+
+      # те же экраны на маленьком и большом телефоне, в тёмной теме и крупным шрифтом
+      # (дорого по минутам macOS — только вручную или с меткой [экраны] в сообщении коммита)
+      - name: Экраны на других телефонах
+        if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[экраны]')
+        run: |
+          RT=$(xcrun simctl list runtimes -j | python3 -c "import json,sys; print([r['identifier'] for r in json.load(sys.stdin)['runtimes'] if r['isAvailable'] and 'iOS' in r['name']][-1])")
+          bad=0
+          run() {   # метка, тип телефона, тема, размер шрифта, какие тесты
+            U=$(xcrun simctl create "obmer-$1" "$2" "$RT") || return 1
+            xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b > /dev/null
+            xcrun simctl ui "$U" appearance "$3"
+            xcrun simctl ui "$U" content_size "$4"
+            ONLY=(); for t in $5; do ONLY+=(-only-testing:DPScannerUITests/ModesUITests${t%/}); done
+            set -o pipefail
+            TEST_RUNNER_SHOTS_TAG="$1" TEST_RUNNER_SCREENSHOT_DIR="$RUNNER_TEMP/shots" xcodebuild test-without-building \
+              -project DPScanner.xcodeproj -scheme DPScanner -destination "id=$U" -derivedDataPath "$RUNNER_TEMP/dd" "${ONLY[@]}" \
+              2>&1 | tee "$RUNNER_TEMP/xcodebuild-$1.log" | grep -E "error:|Test Case.*(failed|passed)|Executed" || bad=1
+            xcrun simctl shutdown "$U"; xcrun simctl delete "$U"
+          }
+          xcrun simctl shutdown "$UDID" || true
+          SE=com.apple.CoreSimulator.SimDeviceType.iPhone-SE-3rd-generation
+          MAX=com.apple.CoreSimulator.SimDeviceType.iPhone-16-Pro-Max
+          run se-svetlaya "$SE" light large /
+          run max-tyomnaya "$MAX" dark large /
+          run se-krupno-tyomnaya "$SE" dark accessibility-medium "/testFirstStartAndBack /testSecondary /testUnderConstruction"
+          exit $bad
+
+      - name: Остановить запись
+        if: always()
+        run: |
+          kill -INT "$(cat "$RUNNER_TEMP/rec.pid")" || true
+          sleep 5
+
+      - name: Снимки из отчёта
+        if: always()
+        run: |
+          mkdir -p "$RUNNER_TEMP/attachments"
+          xcrun xcresulttool export attachments --path "$RUNNER_TEMP/Tests.xcresult" \
+            --output-path "$RUNNER_TEMP/attachments" || true
+          ls -la "$RUNNER_TEMP/shots" "$RUNNER_TEMP/attachments" || true
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        if: always()
+        with:
+          name: ui-test-0.7.4
+          retention-days: 14
+          path: |
+            ${{ runner.temp }}/shots
+            ${{ runner.temp }}/attachments
+            ${{ runner.temp }}/ui-test.mov
+            ${{ runner.temp }}/xcodebuild*.log
