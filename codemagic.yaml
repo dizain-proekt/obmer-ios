@@ -60,8 +60,9 @@ workflows:
             | grep -E "Test Case|error:|failed|passed|\[точность\]|\[рамки\]|XCTAssert|Executed"
           CODE=${PIPESTATUS[0]}
           kill -INT "$REC"; sleep 5
-          xcrun xcresulttool export attachments --path Tests.xcresult --output-path out/attachments
-          exit "$CODE"
+          xcrun xcresulttool export attachments --path Tests.xcresult --output-path out/attachments > out/attachments.log 2>&1 || true
+          (cd out && zip -qr shots.zip shots attachments)
+          echo "$CODE" > out/code-test.log
       # дорого по минутам: только с меткой [экраны] в сообщении коммита
       - name: Экраны на других телефонах
         script: |
@@ -87,10 +88,22 @@ workflows:
           run se-svetlaya "$T.iPhone-SE-3rd-generation" light large /
           run max-tyomnaya "$T.iPhone-16-Pro-Max" dark large /
           run se-krupno-tyomnaya "$T.iPhone-SE-3rd-generation" dark accessibility-medium "/testFirstStartAndBack /testSecondary /testUnderConstruction"
-          exit $bad
+          (cd out && zip -qr shots.zip shots)
+          echo "$bad" > out/code-screens.log
+      # снимки сохраняются и при упавших тестах, а сборка всё равно красная
+      - name: Итог
+        script: |
+          #!/usr/bin/env bash
+          set -e
+          grep -E "error:|' failed|Executed" out/xcodebuild*.log || true
+          for f in out/code-*.log; do [ "$(cat "$f")" = 0 ] || exit 1; done
     artifacts:
-      - ios-scanner/out/*.ipa
-      - ios-scanner/out/*.log
-      - ios-scanner/out/*.mov
-      - ios-scanner/out/shots/**
-      - ios-scanner/out/attachments/**
+      # полный путь сюда не писать: проверка выгрузки его не пропускает; пути считаются от working_directory
+      - out/*.ipa
+      - out/*.zip
+      - out/*.log
+      - out/*.mov
+      - $CM_BUILD_DIR/ios-scanner/out/*.ipa
+      - $CM_BUILD_DIR/ios-scanner/out/*.zip
+      - $CM_BUILD_DIR/ios-scanner/out/*.log
+      - $CM_BUILD_DIR/ios-scanner/out/*.mov

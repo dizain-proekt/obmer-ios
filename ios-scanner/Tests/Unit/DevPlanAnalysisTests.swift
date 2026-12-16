@@ -71,7 +71,7 @@ final class DevPlanAnalysisTests: XCTestCase {
                      a.summerFactor.map { String($0) } ?? "-", ocr, a.seconds))
         XCTAssertEqual(k, fx.mmPerPx, accuracy: fx.mmPerPx * 0.01, "\(name): масштаб")
         var sum = 0.0, want = 0.0
-        var idx: [String: Int] = [:]
+        var idx: [String: Int] = [:], shape: [String] = []
         for room in fx.rooms {
             let need = (room.digits ?? [room.planM2]).sorted()
             let i = a.rooms.firstIndex { r in
@@ -90,10 +90,22 @@ final class DevPlanAnalysisTests: XCTestCase {
             let tol = name == "t8_flat_rot" && room.planM2 < 3 ? 0.03 : 0.02
             XCTAssertEqual(m2, room.planM2, accuracy: room.planM2 * tol, "\(name): «\(room.name)»")
             XCTAssertTrue(DevPlanAnalysis.fits(m2, room.planM2), "\(name): «\(room.name)» не сходится")
+            // площадь сойдётся и у сдвинутого контура — сверяем саму форму с эталоном (ревью 0.7.4, п. 16)
+            if fx.doors != nil {
+                let same = Self.overlap(a.rooms[i].corners, room.polygonPx.map { CGPoint(x: $0[0], y: $0[1]) })
+                shape.append(String(format: "%@ %.3f", room.name, same))
+                XCTAssertGreaterThan(same, room.planM2 < 5 ? 0.9 : 0.95, "\(name): форма «\(room.name)»")
+            }
         }
         XCTAssertEqual(sum, want, accuracy: want * 0.01, "\(name): итог")
         XCTAssertEqual(a.rooms.count, fx.rooms.count, "\(name): лишние помещения")
         XCTAssertTrue(a.complete, "\(name): «Нашли всё сами» не сработает")
+        if let doors = fx.doors {
+            print("[точность] \(name) форма: " + shape.joined(separator: ", "))
+            for kind in ["door", "double", "window", "opening"] {
+                XCTAssertEqual(a.openings.filter { $0.kind.rawValue == kind }.count, doors.filter { $0.kind == kind }.count, "\(name): число проёмов «\(kind)»")
+            }
+        }
         for d in fx.doors ?? [] {
             let c = CGPoint(x: (d.boxPx[0] + d.boxPx[2]) / 2, y: (d.boxPx[1] + d.boxPx[3]) / 2)
             let kinds: [DevPlanAnalysis.OpeningKind] = d.kind == "opening" ? [.opening] : d.kind == "window" ? [.window] : d.kind == "double" ? [.double] : [.door]
@@ -122,6 +134,21 @@ final class DevPlanAnalysisTests: XCTestCase {
         if let s = fx.summer, name == "t8_studio" || name == "t8_flat" {
             XCTAssertEqual(a.summerFactor ?? 0, s, accuracy: 0.001, "\(name): коэффициент из таблички")
         }
+    }
+
+    /// Доля совпадения двух контуров: общая площадь к площади обоих вместе.
+    static func overlap(_ a: [CGPoint], _ b: [CGPoint]) -> Double {
+        let all = a + b
+        guard let x0 = all.map(\.x).min(), let x1 = all.map(\.x).max(), let y0 = all.map(\.y).min(), let y1 = all.map(\.y).max() else { return 0 }
+        var both = 0, any = 0
+        for y in stride(from: y0 + 0.5, to: y1, by: 2) {
+            for x in stride(from: x0 + 0.5, to: x1, by: 2) {
+                let p = CGPoint(x: x, y: y), i = DevPlanOCR.pointInPolygon(p, a), j = DevPlanOCR.pointInPolygon(p, b)
+                if i && j { both += 1 }
+                if i || j { any += 1 }
+            }
+        }
+        return any > 0 ? Double(both) / Double(any) : 0
     }
 
     func testStudio() async throws { try await check("t8_studio") }

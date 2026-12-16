@@ -1212,15 +1212,16 @@ struct PlanCanvasView: View {
         // Режим PDF: собираем занятые области (значки, пачки, слова-варианты, названия комнат, стены, полы)
         var placedRects: [CGRect] = avoidRects
         var screenWalls: [(CGPoint, CGPoint)] = []
-        var screenFloors: [[CGPoint]] = []
+        var screenFloors: [(room: UUID, poly: [CGPoint])] = []
         for r in all {
-            if r.floor.count > 2 { screenFloors.append(r.floor.map(P)) }
+            if r.floor.count > 2 { screenFloors.append((r.id, r.floor.map(P))) }
             for s in r.walls { screenWalls.append((P(s.a), P(s.b))) }
         }
 
         struct ShortItem {
             let label: String
             let wallId: UUID
+            let roomId: UUID
             let isPlan: Bool
             let pm: CGPoint
             let tDir: CGPoint
@@ -1278,7 +1279,7 @@ struct PlanCanvasView: View {
                     }
                 }
                 if !placed && len >= 0.05 {
-                    shortWalls.append(ShortItem(label: label, wallId: s.id, isPlan: r.isPlanSource, pm: pm,
+                    shortWalls.append(ShortItem(label: label, wallId: s.id, roomId: r.id, isPlan: r.isPlanSource, pm: pm,
                                                 tDir: tDir, outDir: outDir, lw: lw, lh: lh))
                 }
             }
@@ -1309,7 +1310,8 @@ struct PlanCanvasView: View {
                         let rWall = rect.insetBy(dx: -1.5, dy: -1.5)
                         for w in screenWalls where Self.segIntersectsRect(w.0, w.1, rWall) { score += 500 }
                         let pt = CGPoint(x: cx, y: cy)
-                        if screenFloors.contains(where: { Self.pointInPoly(pt, $0) }) { score += 120 }
+                        // в чужой комнате размер читается как её собственный (ревью 0.7.4, п. 12: 3811 прихожей в санузле)
+                        if let f = screenFloors.first(where: { Self.pointInPoly(pt, $0.poly) }) { score += f.room == item.roomId ? 120 : 1000 }
                         if score < bestScore {
                             bestScore = score
                             bestCenter = pt

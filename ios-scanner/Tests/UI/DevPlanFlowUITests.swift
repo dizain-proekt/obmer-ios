@@ -56,7 +56,8 @@ final class DevPlanFlowUITests: XCTestCase {
         let b = app.buttons[id].firstMatch
         XCTAssertTrue(b.waitForExistence(timeout: 5), "нет кнопки \(id)", file: file, line: line)
         XCTAssertTrue(app.windows.firstMatch.frame.contains(b.frame), "кнопка \(id) за краем экрана", file: file, line: line)
-        b.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        // по месту на экране: XCTest не пытается прокрутить к кнопке, которая и так видна
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: b.frame.midX, dy: b.frame.midY)).tap()
     }
 
     // MARK: Помощники
@@ -440,7 +441,7 @@ final class DevPlanFlowUITests: XCTestCase {
             if n == 2 {
                 shot("tri_gotovy")
                 // ушли на экран объекта и вернулись — всё на месте
-                app.buttons["trace.back"].tap()
+                press("trace.back")
                 let again = app.descendants(matching: .any)["project.trace"].firstMatch
                 XCTAssertTrue(again.waitForExistence(timeout: 10))
                 pause(0.8)

@@ -267,9 +267,11 @@ final class DevPlanTraceModelTests: XCTestCase {
                 XCTAssertEqual(p.x + box.minX, q.x, accuracy: 0.01)
                 XCTAssertEqual(p.y + box.minY, q.y, accuracy: 0.01)
             }
-            if now != nil { mapped += 1 } else { print("[точность] нет контура по карте: \(r.planM2) м²") }
+            // Балкон по карте не находится и на целом листе: его ограждение тоньше стены, он открыт наружу.
+            // Обрезка тут ни при чём (выше сверено с целым листом), контур балкона приходит готовым из разбора.
+            if now != nil { mapped += 1 } else { XCTAssertEqual(r.planM2, 2.46, accuracy: 0.001, "карта потеряла обычную комнату") }
         }
-        XCTAssertGreaterThanOrEqual(mapped, moved.rooms.count - 2, "карта нашла слишком мало комнат")
+        XCTAssertGreaterThanOrEqual(mapped, moved.rooms.count - 1, "карта нашла слишком мало комнат")
         // то, что лежит на диске, читается обратно без потерь
         let back = try JSONDecoder().decode(DevPlanAnalysis.self, from: JSONEncoder().encode(moved))
         XCTAssertEqual(back.rooms.map(\.corners), moved.rooms.map(\.corners))

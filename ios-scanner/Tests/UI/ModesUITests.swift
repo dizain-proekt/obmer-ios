@@ -31,7 +31,7 @@ final class ModesUITests: XCTestCase {
             let d = dir.appendingPathComponent("scans")
             try FileManager.default.createDirectory(at: d, withIntermediateDirectories: true)
             for (i, r) in FakeScans.flat.enumerated() {
-                try JSONSerialization.data(withJSONObject: FakeScans.json(r)).write(to: d.appendingPathComponent("scan\(i).json"))
+                try FakeScans.data(r).write(to: d.appendingPathComponent("scan\(i).json"))
             }
             app.launchEnvironment["UITEST_SCANS"] = d.path
         }
@@ -70,19 +70,25 @@ final class ModesUITests: XCTestCase {
         let e = need(id, t, file: file, line: line), screen = app.windows.firstMatch.frame
         for _ in 0..<6 where e.frame.midY > screen.maxY - 30 { app.swipeUp(velocity: .slow); pause(0.4) }
         XCTAssertTrue(e.isEnabled, "«\(id)» не нажимается", file: file, line: line)
-        e.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        touch(e)
         pause(0.5)
     }
 
+    /// Касание по месту на экране: XCTest не пытается прокрутить к кнопке, которая и так видна.
+    private func touch(_ e: XCUIElement) {
+        let f = e.frame
+        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: f.midX, dy: f.midY)).tap()
+    }
+
     private func back() {
-        app.navigationBars.buttons.element(boundBy: 0).tap()
+        touch(app.navigationBars.buttons.element(boundBy: 0))
         pause(0.8)
     }
 
     private func close() {
         for t in ["Готово", "Закрыть"] {
             let b = app.navigationBars.buttons[t].firstMatch
-            if b.exists { b.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap(); return pause(0.8) }
+            if b.exists { touch(b); return pause(0.8) }
         }
         back()
     }
@@ -251,7 +257,7 @@ final class ModesUITests: XCTestCase {
     private func press(_ label: String, byLabel: Bool) {
         let b = app.buttons[label].firstMatch
         XCTAssertTrue(b.waitForExistence(timeout: 6), "нет «\(label)»")
-        b.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+        touch(b)
     }
 
     private func steps() -> Int { ["scan", "outlets", "tape", "send", "plan", "rooms", "doors", "height"].filter { el("path." + $0).exists }.count }
@@ -350,7 +356,7 @@ final class ModesUITests: XCTestCase {
         press("source.photo")
         need("crop.next", 25)
         pause(0.5)
-        app.navigationBars.buttons.element(boundBy: 0).tap()          // «Отмена»
+        touch(app.navigationBars.buttons.element(boundBy: 0))          // «Отмена»
         waitMain("Найти комнаты")
         pause(0.6)
         shot("otmena_obrezki")
@@ -454,7 +460,7 @@ final class ModesUITests: XCTestCase {
          "rooms":[{"id":"\(living)","type":"living","name":"Гостиная","status":"scanned","warnings":[],"sessionId":"\(hall)"},
                   {"id":"\(hall)","type":"corridor","name":"Коридор","status":"notScanned","warnings":[]}],"measurements":[],"marks":[]}
         """)
-        try writeData(root.appendingPathComponent("Обмер 0.6/rooms/\(living).json"), JSONSerialization.data(withJSONObject: FakeScans.json(FakeScans.flat[0])))
+        try writeData(root.appendingPathComponent("Обмер 0.6/rooms/\(living).json"), FakeScans.data(FakeScans.flat[0]))
 
         // 0.7.1 — 0.7.3: «Строится», одна комната обведена, вторая — черновик
         for (title, draft) in [("План 0.7.1", false), ("План 0.7.3", true)] {
@@ -484,7 +490,7 @@ final class ModesUITests: XCTestCase {
         for title in ["Обмер 0.6", "План 0.7.1", "План 0.7.3"] {
             let c = app.descendants(matching: .any).matching(identifier: "object.card").matching(NSPredicate(format: "label CONTAINS %@", title)).firstMatch
             XCTAssertTrue(c.exists, title)
-            c.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
+            touch(c)
             need("path." + (title.hasPrefix("План") ? "plan" : "scan"))
             pause(1.2)
             shot(title.replacingOccurrences(of: " ", with: "_"))

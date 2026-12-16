@@ -1,4 +1,5 @@
 import Foundation
+import RoomPlan
 
 /// Придуманная двухкомнатная квартира в том виде, в каком её сохраняет RoomPlan (`CapturedRoom`, JSON).
 /// Нужна автотестам: у симулятора нет LiDAR, а проверять экраны «Вторички» и «Новостройки» на чём-то надо.
@@ -66,17 +67,16 @@ enum FakeScans {
         let floor: [String: Any] = [
             "identifier": UUID().uuidString, "category": ["floor": [:] as [String: Any]], "confidence": ["high": [:] as [String: Any]],
             "dimensions": size, "transform": lie, "polygonCorners": poly,
-            "completedEdges": [] as [Any], "story": 0,
+            "completedEdges": [] as [Any], "curve": NSNull(), "parentIdentifier": NSNull(), "story": 0,
         ]
         let objects: [[String: Any]] = r.objects.map { o -> [String: Any] in
             let y = floorY + o.h / 2 + (o.category == "television" ? 1.1 : 0), box: [Double] = [o.w, o.h, o.d]
             let place: [Double] = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, o.x, y, o.z, 1]
             return ["identifier": UUID().uuidString, "category": [o.category: [:] as [String: Any]], "confidence": ["high": [:] as [String: Any]],
-             "dimensions": box, "transform": place,
-             "attributes": [] as [Any], "story": 0]
+             "dimensions": box, "transform": place, "story": 0]
         }
         return ["identifier": UUID().uuidString, "version": 2, "story": 0, "walls": walls, "doors": doors, "windows": windows,
-                "openings": gaps, "objects": objects, "floors": [floor], "sections": [] as [Any]]
+                "openings": gaps, "objects": objects, "floors": [floor]]
     }
 
     static func length(_ a: (Double, Double), _ b: (Double, Double)) -> Double { hypot(a.0 - b.0, a.1 - b.1) }
@@ -90,9 +90,63 @@ enum FakeScans {
         var s: [String: Any] = [
             "identifier": id, "category": category, "confidence": ["high": [:] as [String: Any]],
             "dimensions": size, "transform": place, "completedEdges": edges,
-            "polygonCorners": [] as [Any], "story": 0,
+            "polygonCorners": [] as [Any], "curve": NSNull(), "parentIdentifier": NSNull(), "story": 0,
         ]
         if let parent { s["parentIdentifier"] = parent }
         return s
+    }
+
+    // MARK: Служебные поля RoomPlan
+
+    /// `CapturedRoom`, прочитанный самим RoomPlan. Формат у Apple не описан: служебные поля, которых не хватает,
+    /// подбираем по ответам декодера. `replaced` — поля, где не подошло НАШЕ значение: геометрия уже не та, это ошибка.
+    static func captured(_ r: Room) throws -> (room: CapturedRoom, added: [String], replaced: [String]) {
+        var o: Any = json(r), tried: [String: Int] = [:], good: [String: Int] = [:], added: [String] = [], replaced: [String] = []
+        let identity: [Double] = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]
+        let options: [Any] = [NSNull(), [Any](), [String: Any](), 0, "", false, 1, [0, 0] as [Double], [0, 0, 0] as [Double],
+                              [0, 0, 0, 0] as [Double], identity, UUID().uuidString]
+        func text(_ p: [CodingKey], _ any: Bool) -> String { p.map { $0.intValue.map { any ? "*" : "\($0)" } ?? $0.stringValue }.joined(separator: "/") }
+        var last: Error = CocoaError(.coderReadCorrupt)
+        for _ in 0..<3000 {
+            do {
+                return (try JSONDecoder().decode(CapturedRoom.self, from: JSONSerialization.data(withJSONObject: o)), added, replaced)
+            } catch let e as DecodingError {
+                last = e
+                var path: [CodingKey], missing = false
+                switch e {
+                case .keyNotFound(let k, let c): path = c.codingPath + [k]; missing = true
+                case .typeMismatch(_, let c), .valueNotFound(_, let c), .dataCorrupted(let c): path = c.codingPath
+                @unknown default: throw e
+                }
+                // поле внутри того, что подставили мы сами: меняем подставленное целиком
+                if let n = (1...max(path.count, 1)).first(where: { tried[text(Array(path.prefix($0)), false)] != nil }) { path = Array(path.prefix(n)) }
+                guard !path.isEmpty else { throw e }
+                let id = text(path, false), any = text(path, true)
+                let i = tried[id].map { $0 + 1 } ?? good[any] ?? 0
+                guard i < options.count, let next = put(o, path, options[i]) else { throw e }
+                if tried[id] == nil, good[any] == nil {
+                    if missing { added.append(any) } else { replaced.append("\(any): \("\(e)".prefix(300))") }
+                }
+                tried[id] = i
+                good[any] = i
+                o = next
+            }
+        }
+        throw last
+    }
+
+    /// То, что лежит на диске у настоящего обмера: запись самого RoomPlan.
+    static func data(_ r: Room) throws -> Data { try JSONEncoder().encode(captured(r).room) }
+
+    private static func put(_ o: Any, _ path: [CodingKey], _ v: Any) -> Any? {
+        guard let f = path.first else { return v }
+        let rest = Array(path.dropFirst())
+        if var d = o as? [String: Any] {
+            guard let n = put(d[f.stringValue] ?? NSNull(), rest, v) else { return nil }
+            d[f.stringValue] = n
+            return d
+        }
+        if var a = o as? [Any], let i = f.intValue, i < a.count, let n = put(a[i], rest, v) { a[i] = n; return a }
+        return nil
     }
 }
