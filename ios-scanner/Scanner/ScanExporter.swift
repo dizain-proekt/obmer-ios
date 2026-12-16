@@ -43,6 +43,11 @@ enum ScanExporter {
                 walls = s.walls; doors = s.doors; windows = s.windows
                 openings = s.openings; floors = s.floors; objects = s.objects
                 merged = "structureBuilder"
+                // Apple бывает, что не склеил ничего и об ошибке не сказал: стены из файла пропадать не должны
+                if walls.isEmpty, captured.contains(where: { !$0.walls.isEmpty }) {
+                    union()
+                    merged = "union"
+                }
             } catch {
                 union()
                 merged = "union"

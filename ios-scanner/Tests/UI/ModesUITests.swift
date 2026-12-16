@@ -282,6 +282,11 @@ final class ModesUITests: XCTestCase {
             for u in f {
                 let size = (try? Data(contentsOf: u))?.count ?? 0
                 XCTAssertGreaterThan(size, 500, "пустой файл \(u.lastPathComponent)", file: file, line: line)
+                if ext == "json", let doc = (try? Data(contentsOf: u)).flatMap({ try? JSONSerialization.jsonObject(with: $0) }) as? [String: Any] {
+                    for (key, n) in [("walls", 16), ("doors", 7), ("windows", 2), ("rooms", 4)] {
+                        XCTAssertEqual((doc[key] as? [Any])?.count, n, "в данных не все «\(key)»", file: file, line: line)
+                    }
+                }
                 if tag.isEmpty, let d = env["SCREENSHOT_DIR"], !d.isEmpty {
                     let to = URL(fileURLWithPath: d).appendingPathComponent("export")
                     try? FileManager.default.createDirectory(at: to, withIntermediateDirectories: true)
@@ -495,7 +500,10 @@ final class ModesUITests: XCTestCase {
             pause(1.2)
             shot(title.replacingOccurrences(of: " ", with: "_"))
             XCTAssertTrue(texts().contains { $0.contains("Коридор") }, "имя «Коридор» пропало: \(title)")
-            if title == "План 0.7.3" { XCTAssertTrue(texts().contains { $0.contains("Мастерская") }) }
+            if title == "План 0.7.3" {
+                XCTAssertTrue(texts().contains { $0.contains("Мастерская") })
+                XCTAssertTrue(need("project.main").label.hasPrefix("Продолжить обводку"), "комната-черновик потерялась")
+            }
             back()
             need("object.card")
         }

@@ -300,7 +300,9 @@ struct SetupView: View {
     }
 
     private func chip(_ r: RoomPick) -> some View {
-        let name = r.name ?? r.type.title
+        // вторая спальня — сразу «Спальня 2», как потом в объекте
+        let same = rooms.filter { ($0.name ?? $0.type.title) == (r.name ?? r.type.title) }.firstIndex { $0.id == r.id } ?? 0
+        let name = (r.name ?? r.type.title) + (same > 0 ? " \(same + 1)" : "")
         return HStack(spacing: 6) {
             RoomIcon(type: r.type, size: r.type == .kitchenLiving ? 13 : 14).foregroundStyle(Color.accentColor)
             Text(name).font(.subheadline.weight(.medium)).lineLimit(1)

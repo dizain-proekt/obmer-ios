@@ -302,9 +302,12 @@ extension ScanProject {
     /// Стены, измеренные рулеткой.
     var tapedWalls: Int { Set((measurements ?? []).filter { $0.kind == .wall }.compactMap(\.targetId)).count }
 
+    /// «Строится» от 0.7.3: комнату начали обводить и не закончили — шаг «Комнаты» ещё не пройден.
+    var hasDraftRooms: Bool { isUnderConstruction && rooms.contains { $0.status == .notScanned } }
+
     /// Что уже сделано. undone — сколько помещений плана ещё не обведено, doors — у всех комнат есть вход.
     func isDone(_ s: PathStep, hasPlan: Bool, undone: Int, doors: Bool) -> Bool {
-        let traced = rooms.contains { $0.status != .notScanned } && undone == 0
+        let traced = rooms.contains { $0.status != .notScanned } && undone == 0 && !hasDraftRooms
         switch s {
         case .scan: return !rooms.isEmpty && scannedCount == rooms.count
         case .outlets: return outletMarks.contains { $0.type == .panel } && outletMarks.contains { $0.type != .panel }

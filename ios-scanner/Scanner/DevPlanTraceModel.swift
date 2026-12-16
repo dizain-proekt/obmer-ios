@@ -949,7 +949,7 @@ final class DevPlanTraceModel: ObservableObject {
         step = .doors
         note = nil
         selected = nil
-        tool = roomsWithoutDoor.isEmpty ? .window : .door
+        tool = .door                                   // макет §8.3: первой всегда «Дверь»
         doorsUndo = []
         fitAll()
         placeFoundOpenings()
@@ -1011,7 +1011,7 @@ final class DevPlanTraceModel: ObservableObject {
         if n.openings > 0 { parts.append("\(n.openings) " + TraceText.count(n.openings, "проём", "проёма", "проёмов")) }
         if n.windows > 0 { parts.append("\(n.windows) " + TraceText.count(n.windows, "окно", "окна", "окон")) }
         foundText = parts.isEmpty ? nil : "Нашли " + TraceText.list(parts) + ". Проверьте"
-        tool = roomsWithoutDoor.isEmpty ? .window : .door
+        tool = .door                                   // макет §8.3: первой всегда «Дверь»
     }
 
     private(set) var foundText: String?
@@ -1182,6 +1182,7 @@ final class DevPlanTraceModel: ObservableObject {
         }
         guard hi - lo >= 4 else { return }
         pushDoors(TraceText.lower(tool.title))
+        let needDoor = !roomsWithoutDoor.isEmpty
         // у старой двери пара бывает и в третьей комнате — её тоже записываем, иначе дверь вернётся (ревью 0.7.4, п. 6)
         var touched: Set<Int> = [ri]
         for id in drop {
@@ -1210,7 +1211,7 @@ final class DevPlanTraceModel: ObservableObject {
         if let s = selected, let o = opening(s), mmWidth(o) < 400 {
             say("Узко — \(TraceText.length(mmWidth(o), units)). Потяните край", .warn)
         } else { note = nil }
-        if roomsWithoutDoor.isEmpty && tool == .door { tool = .window }
+        if needDoor && roomsWithoutDoor.isEmpty && tool == .door { tool = .window }   // последний вход поставлен — дальше окна
     }
 
     // MARK: - Пальцы

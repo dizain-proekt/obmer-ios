@@ -179,7 +179,7 @@ private struct ProjectCard: View {
                 if let left = progress.left {
                     Text(left).font(.footnote.weight(.medium)).foregroundStyle(Color.accentColor).lineLimit(1).minimumScaleFactor(0.8)
                 } else {
-                    Label("Готово к отправке", systemImage: "checkmark")
+                    HStack(spacing: 4) { Image(systemName: "checkmark"); Text("Готово к отправке") }
                         .font(.footnote.weight(.medium)).foregroundStyle(TraceColors.okText).lineLimit(1).minimumScaleFactor(0.8)
                 }
             }

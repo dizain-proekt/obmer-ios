@@ -622,7 +622,12 @@ struct PlanFrame {
             }
         }
         let angle = -PlanBuilder.mainAngle(rooms)
-        let pts = (rooms.flatMap(\.points) + extra).map { $0.rotated(angle) }
+        // «Строится»: стены толстые, рисуются наружу от комнаты — им тоже нужно место в кадре
+        let walls = rooms.filter(\.isPlanSource).flatMap { r -> [CGPoint] in
+            let t: CGFloat = r.isSummer ? 0.1 : 0.2
+            return r.points.map { $0.rotated(angle) }.flatMap { [CGPoint(x: $0.x - t, y: $0.y - t), CGPoint(x: $0.x + t, y: $0.y + t)] }
+        }
+        let pts = (rooms.flatMap(\.points) + extra).map { $0.rotated(angle) } + walls
         guard let minX = pts.map(\.x).min(), let maxX = pts.map(\.x).max(),
               let minY = pts.map(\.y).min(), let maxY = pts.map(\.y).max() else { return nil }
         let w = max(maxX - minX, 1), h = max(maxY - minY, 1)
@@ -812,6 +817,7 @@ struct PlanCanvasView: View {
                 : isLive ? accent.opacity(0.15) : floorColor
             ctx.fill(path(r.floor), with: .color(fill))
         }
+        var furnLabels: [CGRect] = []
         // мебель: тихая подложка (тонкий контур, светлая заливка), чтобы не загромождать план
         if showFurniture || editing {
             let furnFill: Color = editing
@@ -823,7 +829,6 @@ struct PlanCanvasView: View {
             let furnLine: CGFloat = editing ? 0.7 : 0.5
             // подписи предметов в правке: выбранный — всегда, остальные — только если помещаются в предмет
             // и не налезают на другие (тест Т3: «Стул / кресло» ×3 слоями)
-            var furnLabels: [CGRect] = []
             // (полное название или короткое — «Стул» вместо «Стул / кресло»)
             func furnLabel(_ o: PlanObject, force: Bool) {
                 let c = P(o.center)
@@ -980,6 +985,16 @@ struct PlanCanvasView: View {
                 drawPlanLabel(ctx: &ctx, room: r, frame: frame, minSide: minSide, occupied: &avoidForLengths)
             }
         }
+        // снятые комнаты: имя целиком внутри своей комнаты, в тесной — короче (0.7.4: «Прихожая-коридор» ложилась
+        // на санузел). На тёмной мини-карте камеры и в миниатюрах — как раньше.
+        let fitNames = showLabels && !dark && (isPDF || minSide >= 170)
+        if fitNames {
+            var busy = avoidForLengths.filter { !labelRects.contains($0) } + furnLabels
+            for r in all where !r.isPlanSource && r.floor.count > 2 && r.id != live?.id {
+                drawPlanLabel(ctx: &ctx, room: r, frame: frame, minSide: minSide, occupied: &busy)
+            }
+            avoidForLengths = busy
+        }
         if showLengths {
             // размер не пишем поверх полотна и дуги двери
             for r in all where r.isPlanSource {
@@ -994,7 +1009,8 @@ struct PlanCanvasView: View {
         }
         // названия и площади
         if showLabels {
-            for r in all where (!r.walls.isEmpty || r.floor.count > 2) && !r.isPlanSource {
+            for r in all where (!r.walls.isEmpty || r.floor.count > 2) && !r.isPlanSource
+                && !(fitNames && r.floor.count > 2 && r.id != live?.id) {
                 let p = P(r.center)
                 let area = r.area > 0 ? String(format: "%.1f м²", r.area).replacingOccurrences(of: ".", with: ",") : ""
                 ctx.draw(Text(r.name).font(.system(size: 11, weight: .bold))
@@ -1088,31 +1104,43 @@ struct PlanCanvasView: View {
         let pts = r.floor.map { frame.P($0) }
         guard let minX = pts.map(\.x).min(), let maxX = pts.map(\.x).max(),
               let minY = pts.map(\.y).min(), let maxY = pts.map(\.y).max() else { return }
-        let home = TraceGeometry.roomiest(pts)
+        // середина комнаты; у Г-образной она снаружи или у стены — тогда самая просторная точка
+        let wide = TraceGeometry.roomiest(pts), mid = DevPlanOCR.centroid(pts)
+        let home = DevPlanOCR.pointInPolygon(mid, pts) && TraceGeometry.depth(mid, pts) >= 0.8 * TraceGeometry.depth(wide, pts) ? mid : wide
         var spots = [home]
         for i in 1..<10 { for j in 1..<10 { spots.append(CGPoint(x: minX + (maxX - minX) * CGFloat(i) / 10, y: minY + (maxY - minY) * CGFloat(j) / 10)) } }
         spots.sort { TraceGeometry.dist($0, home) < TraceGeometry.dist($1, home) }
         let area: String? = r.labelArea > 0 ? String(format: "%.1f м²", r.labelArea).replacingOccurrences(of: ".", with: ",") : nil
         let nameColor: Color = dark ? .white : Color(white: 0.3)
         let areaColor: Color = dark ? .white.opacity(0.8) : .secondary
+        let height: String? = !r.isPlanSource && !r.heightText.isEmpty && (showLengths || zoom > 1) ? r.heightText : nil
         var variants: [(name: String?, area: String?)] = []
         // миниатюра в списке объектов — только площади
         if isPDF || minSide >= 170 { for n in PlanShared.abbreviations(r.name) { variants.append((n, area)) } }
         if area != nil { variants.append((nil, area)) }
-        for v in variants {
-            let nameT = v.name.map { ctx.resolve(Text($0).font(.system(size: 11, weight: .bold)).foregroundColor(nameColor)) }
-            let areaT = v.area.map { ctx.resolve(Text($0).font(.system(size: 10)).foregroundColor(areaColor)) }
+        // высота — третьей строкой и только вместе с полным именем
+        // у снятых комнат по краям стоят размеры стен: сначала ищем подпись, которая оставит им место
+        let edgeGap: CGFloat = !r.isPlanSource && showLengths ? 40 : 0
+        var lines: [(name: String?, area: String?, height: String?, gap: CGFloat)] = []
+        if let height, let v = variants.first { lines.append((v.name, v.area, height, edgeGap)) }
+        for v in variants where edgeGap == 0 || v.name != nil { lines.append((v.name, v.area, nil, edgeGap)) }
+        if edgeGap > 0 { for v in variants { lines.append((v.name, v.area, nil, 0)) } }
+        for (name, area, height, gap) in lines {
+            let nameT = name.map { ctx.resolve(Text($0).font(.system(size: 11, weight: .bold)).foregroundColor(nameColor)) }
+            let heightT = height.map { ctx.resolve(Text($0).font(.system(size: 10)).foregroundColor(areaColor)) }
+            let areaT = area.map { ctx.resolve(Text($0).font(.system(size: 10)).foregroundColor(areaColor)) }
             let big = CGSize(width: 2000, height: 100)
-            let w = max(nameT?.measure(in: big).width ?? 0, areaT?.measure(in: big).width ?? 0) + 4
-            let h: CGFloat = (nameT != nil ? 14 : 0) + (areaT != nil ? 13 : 0)
-            guard w <= maxX - minX, h <= maxY - minY else { continue }
+            let w = max(nameT?.measure(in: big).width ?? 0, areaT?.measure(in: big).width ?? 0, heightT?.measure(in: big).width ?? 0) + 4
+            let top: CGFloat = (nameT != nil ? 14 : 0) + (areaT != nil ? 13 : 0), h = top + (heightT != nil ? 13 : 0)
+            guard w <= maxX - minX - gap, h <= maxY - minY - gap else { continue }
             for c in spots {
                 let rect = CGRect(x: c.x - w / 2, y: c.y - h / 2, width: w, height: h)
                 let edge = [rect.minX, rect.midX, rect.maxX].flatMap { x in [CGPoint(x: x, y: rect.minY), CGPoint(x: x, y: rect.maxY)] }
                 guard edge.allSatisfy({ DevPlanOCR.pointInPolygon($0, pts) }), !occupied.contains(where: { $0.intersects(rect) }) else { continue }
                 occupied.append(rect)
                 if let nameT { ctx.draw(nameT, at: CGPoint(x: rect.midX, y: rect.minY + 7)) }
-                if let areaT { ctx.draw(areaT, at: CGPoint(x: rect.midX, y: rect.maxY - 6.5)) }
+                if let areaT { ctx.draw(areaT, at: CGPoint(x: rect.midX, y: rect.minY + top - 6.5)) }
+                if let heightT { ctx.draw(heightT, at: CGPoint(x: rect.midX, y: rect.maxY - 6.5)) }
                 return
             }
         }
@@ -1195,7 +1223,8 @@ struct PlanCanvasView: View {
                         }
                     }
                     // «Строится»: места нет — размер не пишем поверх имени комнаты, он появится при приближении
-                    if !free && r.isPlanSource { continue }
+                    // (снятые комнаты — тоже; замер рулеткой показываем всегда)
+                    if !free && (r.isPlanSource || (showLabels && !dark && !measuredWalls.contains(s.id) && !issueWalls.contains(s.id) && s.id != selectedWall)) { continue }
                     placed.append(CGRect(x: chosenAt.x - rw / 2, y: chosenAt.y - rh / 2, width: rw, height: rh))
                     var c2 = ctx
                     c2.translateBy(x: chosenAt.x, y: chosenAt.y)

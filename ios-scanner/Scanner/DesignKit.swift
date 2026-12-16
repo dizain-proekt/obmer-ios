@@ -263,7 +263,7 @@ struct RoomBadge: View {
     var side: CGFloat = 36
     var body: some View {
         let color = on ? Color.accentColor : Color.secondary
-        RoomIcon(type: type, size: side * (type == .kitchenLiving ? 0.38 : 0.46))
+        RoomIcon(type: type, size: side * (type == .kitchenLiving ? 0.29 : 0.46))
             .foregroundStyle(color)
             .frame(width: side, height: side)
             .background(color.opacity(0.12), in: RoundedRectangle(cornerRadius: side * 0.28, style: .continuous))

@@ -316,8 +316,8 @@ struct ProjectView: View {
                         MetricView(value: empty ? "—" : areaText(area.rooms), label: "без " + area.withoutWord)
                         Divider().frame(height: 30)
                     }
-                    MetricView(value: "\(p.rooms.count)",
-                               label: plural(p.rooms.count, "помещение", "помещения", "помещений")
+                    MetricView(value: p.hasDraftRooms ? "\(p.scannedCount) из \(p.rooms.count)" : "\(p.rooms.count)",
+                               label: p.hasDraftRooms ? "помещений" : plural(p.rooms.count, "помещение", "помещения", "помещений")
                                 .replacingOccurrences(of: "\(p.rooms.count) ", with: ""))
                 }
             } else {
@@ -496,7 +496,7 @@ struct ProjectView: View {
         if !p.rooms.isEmpty, let l = progress.undone.first {
             return ("Обвести \(TraceText.plan(l.m2)) м²", "wand.and.stars", { devPlanFlow = DevPlanFlowStart(step: .trace, focus: .label(l.label)) })
         }
-        return (p.rooms.isEmpty ? "Продолжить обводку" : "Поправить комнаты", "pencil.and.outline", { devPlanFlow = DevPlanFlowStart(step: .trace) })
+        return (p.rooms.isEmpty || p.hasDraftRooms ? "Продолжить обводку" : "Поправить комнаты", "pencil.and.outline", { devPlanFlow = DevPlanFlowStart(step: .trace) })
     }
 
     private func showSource(_ p: ScanProject) {
@@ -1173,8 +1173,11 @@ struct ExportFormatsSheet: View {
                     Text(f.title).foregroundStyle(.primary)
                     Text(f.hint).font(.caption).foregroundStyle(.secondary)
                 }
+                Spacer(minLength: 0)
             }
+            .contentShape(Rectangle())
         }
+        .buttonStyle(.plain)
     }
 
     /// Крупная плитка выбора с картинкой комнаты.
