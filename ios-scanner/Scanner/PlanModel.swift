@@ -765,13 +765,17 @@ struct PlanCanvasView: View {
     var isPDF = false
     var markNumbers: [UUID: Int] = [:]
 
-    @Environment(\.colorScheme) private var colorScheme
-
     var padding: CGFloat { calloutShortWalls ? 38 : (showLengths ? 28 : rooms.contains(where: \.isPlanSource) ? 14 : 10) }
 
     var body: some View {
-        Canvas { ctx, size in
-            draw(ctx: &ctx, size: size)
+        if dark {
+            // мини-карта поверх камеры
+            Canvas { ctx, size in draw(ctx: &ctx, size: size) }
+        } else {
+            // план всегда на белом листе, в тёмной теме тоже (макет 0.7.4 §4.2): на чёрном пропадали площадь и высота
+            Canvas { ctx, size in draw(ctx: &ctx, size: size) }
+                .environment(\.colorScheme, .light)
+                .background(isPDF ? Color.clear : Color.white)
         }
     }
 
@@ -968,7 +972,7 @@ struct PlanCanvasView: View {
         } else {
             let badgeLay = MarkBadge.layout(rooms: all, frame: frame, radius: badgeR, editing: editing)
             avoidForLengths = MarkBadge.draw(badgeLay, ctx: &ctx,
-                                             dark: !isPDF && colorScheme == .dark,
+                                             dark: false,
                                              isPDF: isPDF,
                                              wallColor: wallColor,
                                              selectedItem: selectedItem,

@@ -221,7 +221,7 @@ struct ProjectView: View {
                     Image(systemName: "pencil").font(.subheadline.weight(.semibold)).foregroundStyle(Color.accentColor)
                 }
                 Text(p.kind.shortTitle + (p.isUnderConstruction ? " · по плану застройщика" : "") + (p.client.isEmpty ? "" : " · " + p.client))
-                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.subheadline).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .contentShape(Rectangle())
@@ -698,7 +698,7 @@ struct ProjectView: View {
                         // 0.7.2 (тест Т6, п. 25): длинное имя — в две строки, а не «Прихо…»
                         Text(r.name).font(.body.weight(.medium)).foregroundStyle(.primary)
                             // одно слово не рвём по буквам («Спальн-я»), а чуть уменьшаем
-                            .lineLimit(r.name.contains(where: { $0 == " " }) ? 2 : 1).minimumScaleFactor(0.75)
+                            .lineLimit(r.name.contains(where: { $0 == " " || $0 == "-" }) ? 2 : 1).minimumScaleFactor(0.75)
                             .multilineTextAlignment(.leading)
                         statusIcon(status).font(.caption)
                     }
@@ -1187,9 +1187,9 @@ struct ExportFormatsSheet: View {
             VStack(spacing: 8) {
                 RoomPictogram(furniture: value)
                     .frame(width: 76, height: 56)
-                Text(title).font(.headline).foregroundStyle(.primary)
+                Text(title).font(.headline).foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.6)
                 Text(hint).font(.caption).foregroundStyle(.secondary)
-                    .multilineTextAlignment(.center).lineLimit(2).fixedSize(horizontal: false, vertical: true)
+                    .multilineTextAlignment(.center).lineLimit(3).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity)
             .padding(.vertical, 12).padding(.horizontal, 8)

@@ -159,7 +159,7 @@ private struct ProjectCard: View {
         let progress = store.progress(project)
         HStack(spacing: 14) {
             ZStack {
-                Color(.systemBackground)
+                (info?.rooms.isEmpty ?? true) ? Color(.systemBackground) : Color.white
                 if let info, !info.rooms.isEmpty {
                     PlanCanvasView(rooms: info.rooms, showLabels: false, showLengths: false, units: units,
                                    showFurniture: false)
@@ -174,10 +174,10 @@ private struct ProjectCard: View {
             .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Color.primary.opacity(0.06), lineWidth: 1))
 
             VStack(alignment: .leading, spacing: 3) {
-                Text(project.title).font(.headline).foregroundStyle(.primary).lineLimit(1)
-                Text(subtitle).font(.footnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                Text(project.title).font(.headline).foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.7)
+                Text(subtitle).font(.footnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.6)
                 if let left = progress.left {
-                    Text(left).font(.footnote.weight(.medium)).foregroundStyle(Color.accentColor).lineLimit(1).minimumScaleFactor(0.8)
+                    Text(left).font(.footnote.weight(.medium)).foregroundStyle(Color.accentColor).lineLimit(1).minimumScaleFactor(0.6)
                 } else {
                     HStack(spacing: 4) { Image(systemName: "checkmark"); Text("Готово к отправке") }
                         .font(.footnote.weight(.medium)).foregroundStyle(TraceColors.okText).lineLimit(1).minimumScaleFactor(0.8)

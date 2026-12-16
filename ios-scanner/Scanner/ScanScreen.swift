@@ -344,7 +344,7 @@ struct ScanScreen: View {
             if let id = room?.id, let plan = model.plans[id] {
                 PlanCanvasView(rooms: [plan], showLabels: true, showLengths: true, units: units)
                     .frame(height: 190)
-                    .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             let w = notes(room)
             if !w.isEmpty {
@@ -441,7 +441,7 @@ struct ScanScreen: View {
                 PlanCanvasView(rooms: model.sessionPlans, highlight: model.selectedRoomId,
                                device: model.device, showLabels: true, showLengths: false, units: units)
                     .frame(height: 140)
-                    .background(Color(.systemBackground), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .overlay(alignment: .bottomTrailing) {
                         Image(systemName: "arrow.up.left.and.arrow.down.right")
                             .font(.caption.weight(.bold)).padding(6)

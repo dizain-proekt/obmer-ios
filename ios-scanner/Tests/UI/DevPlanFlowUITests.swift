@@ -158,8 +158,11 @@ final class DevPlanFlowUITests: XCTestCase {
         let next = app.buttons["crop.next"]
         XCTAssertTrue(next.waitForExistence(timeout: 25), "обрезка не открылась сама")
         let hint = app.descendants(matching: .any)["crop.hint"].firstMatch
-        let end = Date().addingTimeInterval(20)
-        while Date() < end, !hint.label.contains("Рамку поставили сами") { pause(0.3) }
+        // Ждём конца поиска, а не секунд: чтение текста в симуляторе занимает 12–22 с (на телефоне есть нейромодуль).
+        // Проверка прежняя: поиск закончился — рамка обязана найтись сама.
+        let start = Date()
+        while Date().timeIntervalSince(start) < 90, hint.label.isEmpty || hint.label.contains("Ищу план") { pause(0.3) }
+        print("АВТОРАМКА: \(String(format: "%.1f", Date().timeIntervalSince(start))) с")
         XCTAssertTrue(hint.label.contains("Рамку поставили сами"), "рамка не нашлась сама: \(hint.label)")
         pause(0.5)
         shot("obrezka")

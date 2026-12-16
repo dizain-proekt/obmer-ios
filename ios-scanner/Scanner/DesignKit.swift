@@ -31,7 +31,10 @@ struct PrimaryButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.headline)
+            // крупный шрифт: одна строка, не в край кнопки
+            .lineLimit(1).minimumScaleFactor(0.6)
             .foregroundStyle(.white)
+            .padding(.horizontal, 10)
             .frame(maxWidth: .infinity, minHeight: 50)
             .background(tint.opacity(isEnabled ? (configuration.isPressed ? 0.8 : 1) : 0.35),
                         in: RoundedRectangle(cornerRadius: 14, style: .continuous))
@@ -71,8 +74,8 @@ struct ToolTile: View {
                     .foregroundStyle(Color.accentColor)
                     .frame(width: 34, height: 34)
                     .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.8)
+                Text(title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary).lineLimit(1).minimumScaleFactor(0.6)
+                Text(subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.6)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(12)
@@ -141,8 +144,9 @@ struct MetricView: View {
                 .font(.title3.weight(.bold)).monospacedDigit()
                 .foregroundStyle(color)
                 .lineLimit(1).minimumScaleFactor(0.7)
-            Text(label).font(.caption).foregroundStyle(.secondary)
+            Text(label).font(.caption).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.6)
         }
+        .padding(.horizontal, 4)
         .frame(maxWidth: .infinity)
     }
 }

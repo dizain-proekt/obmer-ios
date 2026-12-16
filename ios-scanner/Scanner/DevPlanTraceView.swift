@@ -273,7 +273,9 @@ struct DevPlanTraceView: View {
             Text(title).font(.system(size: 18, weight: .bold)).lineLimit(1).minimumScaleFactor(0.7).layoutPriority(1)
                 .accessibilityIdentifier("trace.title")
             if let s = sub {
+                // площадь — целиком («19,3…» на SE): сжимается имя
                 Text(s).font(.system(size: 15).monospacedDigit()).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
+                    .layoutPriority(s.count <= 8 ? 2 : 0)
                     .accessibilityIdentifier("trace.sub")
             }
             if ok { okMark }

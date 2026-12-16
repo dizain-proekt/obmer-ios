@@ -120,6 +120,7 @@ struct FirstStartView: View {
                 Image(systemName: "chevron.right").font(.subheadline.weight(.semibold)).foregroundStyle(.tertiary)
             }
             .padding(.leading, 12).padding(.trailing, 14)
+            .padding(.vertical, 8)
             .frame(minHeight: small ? 128 : 170)
             .card(radius: 24)
             .contentShape(Rectangle())

@@ -174,7 +174,7 @@ struct ZoomablePlan: View {
         .clipped()
         // план «Строится» не прячется под подписью внизу
         .padding(.bottom, !footnote.isEmpty && rooms.contains(where: \.isPlanSource) ? 52 : 0)
-        .background(Color(.systemBackground))
+        .background(Color.white)
         .overlay(alignment: .bottom) {
             // внизу только подпись, «Обозначения», «Весь план» (когда приближено) и «Повернуть»;
             // приближать — двумя пальцами или двойным касанием

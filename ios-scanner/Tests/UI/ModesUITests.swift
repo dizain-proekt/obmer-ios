@@ -369,8 +369,9 @@ final class ModesUITests: XCTestCase {
         XCTAssertEqual(projects().count, 1)
         press("project.main")
         need("crop.next", 15)
-        let hint = el("crop.hint"), end = Date().addingTimeInterval(25)
-        while Date() < end, !hint.label.contains("Рамку поставили сами") { pause(0.3) }
+        let hint = el("crop.hint"), end = Date().addingTimeInterval(90)
+        while Date() < end, hint.label.isEmpty || hint.label.contains("Ищу план") { pause(0.3) }
+        XCTAssertTrue(hint.label.contains("Рамку поставили сами"), "рамка не нашлась сама: \(hint.label)")
         pause(0.5)
         shot("obrezka")
         press("crop.next")
