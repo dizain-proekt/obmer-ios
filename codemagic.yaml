@@ -46,6 +46,11 @@ workflows:
           echo "UDID=$UDID" >> "$CM_ENV"
           xcrun simctl boot "$UDID" || true
           xcrun simctl bootstatus "$UDID" -b
+          # Обучающий ролик клавиатуры («Speed up your typing…») намертво вешает главный поток на виртуальном Mac:
+          # стек стоит в системном AVPlayerItem (сборка 6b22664d…), приложение ни при чём. Показываем обычную клавиатуру.
+          for d in com.apple.keyboard.preferences com.apple.Preferences; do
+            xcrun simctl spawn "$UDID" defaults write "$d" DidShowContinuousPathIntroduction -bool true
+          done
           xcrun simctl io "$UDID" recordVideo --codec h264 --force out/ui-test.mov > out/rec.log 2>&1 &
           REC=$!
           sleep 2
@@ -74,6 +79,9 @@ workflows:
           run() {   # метка, тип телефона, тема, размер шрифта, какие тесты
             U=$(xcrun simctl create "obmer-$1" "$2" "$RT") || return 1
             xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b > /dev/null
+            for d in com.apple.keyboard.preferences com.apple.Preferences; do
+              xcrun simctl spawn "$U" defaults write "$d" DidShowContinuousPathIntroduction -bool true
+            done
             xcrun simctl ui "$U" appearance "$3"
             xcrun simctl ui "$U" content_size "$4"
             ONLY=(); for t in $5; do ONLY+=(-only-testing:DPScannerUITests/ModesUITests${t%/}); done
@@ -107,78 +115,3 @@ workflows:
       - $CM_BUILD_DIR/ios-scanner/out/*.zip
       - $CM_BUILD_DIR/ios-scanner/out/*.log
       - $CM_BUILD_DIR/ios-scanner/out/*.mov
-
-  # Разбор остановок экрана «Название»: запускать только вручную (codemagic.py start <ветка> zavisanie), около 25 минут.
-  zavisanie:
-    name: Обмер — почему стоит экран
-    instance_type: mac_mini_m2
-    max_build_duration: 35
-    working_directory: ios-scanner
-    environment:
-      xcode: 16.4
-    scripts:
-      - name: Проходы на новых симуляторах
-        script: |
-          #!/usr/bin/env bash
-          set -e
-          which xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
-          xcodegen generate
-          mkdir -p out/shots
-          # Экран «Название» иногда не отвечает в момент первого показа клавиатуры. Проверяем, кто занят:
-          # каждый проход — новый симулятор. Ветка А — как есть (система показывает подсказку «Speed up your typing…»),
-          # ветка Б — подсказка отключена. Во время остановки снимаем стек приложения и нагрузку машины.
-          set -u
-          RT=com.apple.CoreSimulator.SimRuntime.iOS-18-5
-          T=com.apple.CoreSimulator.SimDeviceType
-          TEST=DPScannerUITests/ModesUITests/testOwnRoomsAndName
-
-          watch_app() {   # метка: журнал нагрузки раз в 3 с и стек, когда тест встал на 10 с
-            local log="out/xcodebuild-$1.log" n=0 old=0 still=0
-            while true; do
-              sleep 3
-              grep -q "testOwnRoomsAndName.*started" "$log" 2>/dev/null || continue
-              local pid size
-              pid=$(pgrep -f 'DPScanner.app/DPScanner' | head -1); [ -n "$pid" ] || continue
-              size=$(wc -c < "$log")
-              if [ "$size" = "$old" ]; then still=$((still + 3)); else still=0; fi
-              old=$size
-              echo "$(date +%T) стоит=${still}с app=$(ps -o %cpu= -p "$pid") | $(ps -Arco %cpu,comm | sed -n '2,6p' | tr '\n' ';') | $(sysctl -n vm.loadavg)" >> "out/cpu-$1.log"
-              if [ "$still" -ge 9 ] && [ "$n" -lt 4 ]; then
-                n=$((n + 1)); sample "$pid" 3 -file "out/stack-$1-$n.log" > /dev/null 2>&1
-              fi
-            done
-          }
-
-          one() {         # метка, телефон, тема, подсказка (da/net)
-            local u; u=$(xcrun simctl create "z-$1" "$2" "$RT")
-            xcrun simctl boot "$u"; xcrun simctl bootstatus "$u" -b > /dev/null
-            xcrun simctl ui "$u" appearance "$3"
-            if [ "$4" = net ]; then
-              for d in com.apple.keyboard.preferences com.apple.Preferences; do
-                xcrun simctl spawn "$u" defaults write "$d" DidShowContinuousPathIntroduction -bool true
-              done
-            fi
-            : > "out/xcodebuild-$1.log"
-            watch_app "$1" & local w=$!
-            TEST_RUNNER_SHOTS_TAG="$1" TEST_RUNNER_SCREENSHOT_DIR="$PWD/out/shots" xcodebuild test-without-building \
-              -project DPScanner.xcodeproj -scheme DPScanner -destination "id=$u" -derivedDataPath "$PWD/dd" \
-              -only-testing:"$TEST" > "out/xcodebuild-$1.log" 2>&1
-            kill "$w" 2>/dev/null
-            grep -hE "Test Case.*(passed|failed)|error: -" "out/xcodebuild-$1.log" | sed "s/^/$1: /"
-            xcrun simctl shutdown "$u"; xcrun simctl delete "$u"
-          }
-
-          xcodebuild build-for-testing -project DPScanner.xcodeproj -scheme DPScanner -destination "generic/platform=iOS Simulator" \
-            -derivedDataPath "$PWD/dd" ARCHS=arm64 CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" > out/build-tests.log 2>&1 || { tail -20 out/build-tests.log; exit 1; }
-          for i in 1 2 3; do
-            one "A$i-max" "$T.iPhone-16-Pro-Max" dark da
-            one "B$i-max" "$T.iPhone-16-Pro-Max" dark net
-            one "A$i-se" "$T.iPhone-SE-3rd-generation" light da
-            one "B$i-se" "$T.iPhone-SE-3rd-generation" light net
-          done
-          (cd out && zip -qr shots.zip shots)
-    artifacts:
-      - out/*.zip
-      - out/*.log
-      - $CM_BUILD_DIR/ios-scanner/out/*.zip
-      - $CM_BUILD_DIR/ios-scanner/out/*.log

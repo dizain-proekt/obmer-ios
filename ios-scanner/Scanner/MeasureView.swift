@@ -166,7 +166,7 @@ struct MeasureView: View {
 
     private func accuracy(_ adj: Adjusted, measured: Int) -> String {
         if adj.scaleWalls >= 2 {
-            return "Точность: измеренные стены ±2 мм, остальные ±1 см (масштаб скана уточнён по \(adj.scaleWalls) стенам)."
+            return "Точность: измеренные стены ±2 мм, остальные ±1 см (скан уточнён по \(adj.scaleWalls) стенам)."
         } else if adj.scaleWalls == 1 {
             return "Точность: измеренные стены ±2 мм, остальные ±1–2 см. Ещё одна длинная стена — и будет ±1 см."
         }
