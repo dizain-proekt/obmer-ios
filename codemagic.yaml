@@ -107,3 +107,26 @@ workflows:
       - $CM_BUILD_DIR/ios-scanner/out/*.zip
       - $CM_BUILD_DIR/ios-scanner/out/*.log
       - $CM_BUILD_DIR/ios-scanner/out/*.mov
+
+  # Разбор остановок экрана «Название»: запускать только вручную (codemagic.py start <ветка> zavisanie), около 25 минут.
+  zavisanie:
+    name: Обмер — почему стоит экран
+    instance_type: mac_mini_m2
+    max_build_duration: 35
+    working_directory: ios-scanner
+    environment:
+      xcode: 16.4
+    scripts:
+      - name: Проходы на новых симуляторах
+        script: |
+          #!/usr/bin/env bash
+          set -e
+          which xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          xcodegen generate
+          mkdir -p out/shots
+          bash tools/zavisanie.sh
+    artifacts:
+      - out/*.zip
+      - out/*.log
+      - $CM_BUILD_DIR/ios-scanner/out/*.zip
+      - $CM_BUILD_DIR/ios-scanner/out/*.log
