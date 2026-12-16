@@ -69,6 +69,11 @@ final class ModesUITests: XCTestCase {
     private func press(_ id: String, _ t: TimeInterval = 10, file: StaticString = #filePath, line: UInt = #line) {
         let e = need(id, t, file: file, line: line), screen = app.windows.firstMatch.frame
         for _ in 0..<6 where e.frame.midY > screen.maxY - 30 { app.swipeUp(velocity: .slow); pause(0.4) }
+        // кнопка ушла под шапку (SE, крупный шрифт) — назад, как сделал бы человек; иначе касание попадает в шапку
+        let bar = app.navigationBars.firstMatch, scrolls = id.hasPrefix("path.") || id.hasPrefix("project.")
+        for _ in 0..<6 where scrolls && bar.exists && e.frame.midY < bar.frame.maxY + 10 {
+            app.swipeDown(velocity: .slow); pause(0.4)
+        }
         XCTAssertTrue(e.isEnabled, "«\(id)» не нажимается", file: file, line: line)
         touch(e)
         pause(0.5)

@@ -209,6 +209,7 @@ struct ZoomablePlan: View {
             .padding(.horizontal, 14)
             .padding(.bottom, 14)
             .animation(.easeOut(duration: 0.15), value: zoom > 1.01 || abs(rotation) > 0.001)
+            .environment(\.colorScheme, .light)          // лежит на белом листе
         }
         .sheet(isPresented: $showLegend) {
             MarksLegendSheet(rooms: rooms)

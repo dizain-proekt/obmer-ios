@@ -114,6 +114,7 @@ struct MeasureView: View {
             .lineLimit(2)
             .padding(.horizontal, 12).padding(.vertical, 8)
             .glass(Capsule())
+            .environment(\.colorScheme, .light)          // лежит на белом листе
             Spacer(minLength: 0)
             if !issues.isEmpty {
                 Button { showIssues = true } label: {

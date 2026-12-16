@@ -277,6 +277,7 @@ struct ProjectView: View {
                     ProgressView("Собираю квартиру…")
                         .padding(14)
                         .glass(RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        .environment(\.colorScheme, .light)
                 }
             }
             .frame(height: 230)
@@ -414,6 +415,7 @@ struct ProjectView: View {
                 .font(.system(size: 15, weight: .semibold))
                 .frame(width: 36, height: 36)
                 .glass(Circle())
+                .environment(\.colorScheme, .light)      // лежит на белом листе
                 .frame(width: 44, height: 44)
                 .contentShape(Rectangle())
         }
@@ -458,7 +460,7 @@ struct ProjectView: View {
 
     private func mainButton(_ p: ScanProject, _ step: PathStep) -> some View {
         let b = mainAction(p, step)
-        return Button(action: b.run) { Label(b.title, systemImage: b.icon).lineLimit(1).minimumScaleFactor(0.75) }
+        return Button(action: b.run) { Label(b.title, systemImage: b.icon).lineLimit(1).minimumScaleFactor(0.6) }
             .buttonStyle(PrimaryButtonStyle())
             .disabled(busy || recalculating)
             .accessibilityIdentifier(step == .send ? "project.send" : "project.main")

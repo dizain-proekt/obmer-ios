@@ -1127,7 +1127,8 @@ struct PlanCanvasView: View {
         let edgeGap: CGFloat = !r.isPlanSource && showLengths ? 40 : 0
         var lines: [(name: String?, area: String?, height: String?, gap: CGFloat)] = []
         if let height, let v = variants.first { lines.append((v.name, v.area, height, edgeGap)) }
-        for v in variants where edgeGap == 0 || v.name != nil { lines.append((v.name, v.area, nil, edgeGap)) }
+        // ради размеров имя не режем до «Сану.»: такой обрубок — только когда иначе не влезает
+        for (i, v) in variants.enumerated() where edgeGap == 0 || (v.name != nil && (i == 0 || v.name!.count > 6)) { lines.append((v.name, v.area, nil, edgeGap)) }
         if edgeGap > 0 { for v in variants { lines.append((v.name, v.area, nil, 0)) } }
         for (name, area, height, gap) in lines {
             let nameT = name.map { ctx.resolve(Text($0).font(.system(size: 11, weight: .bold)).foregroundColor(nameColor)) }
