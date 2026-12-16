@@ -4,16 +4,8 @@
 name: iOS — приложение Обмер
 
 on:
+  # основная сборка — codemagic.yaml; здесь только вручную, пока GitHub не выдаёт Mac
   workflow_dispatch:
-  # ночью Mac свободнее: 01:37, 04:37 и 07:37 по Эстонии (зимой)
-  schedule:
-    - cron: "37 23 * * *"
-    - cron: "37 2 * * *"
-    - cron: "37 5 * * *"
-  push:
-    paths:
-      - "ios-scanner/**"
-      - ".github/workflows/ios-scanner.yml"
 
 # новый push в ту же ветку отменяет ещё идущий прогон (экономия минут macOS)
 concurrency:

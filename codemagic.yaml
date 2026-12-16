@@ -1,0 +1,96 @@
+# Сборка приложения «Обмер» на Codemagic (500 бесплатных минут Mac M2 в месяц).
+# Результат: неподписанный DPScanner-unsigned.ipa, снимки экранов, видео и журнал автотеста.
+# Ключей и сертификатов здесь нет и быть не должно.
+workflows:
+  obmer:
+    name: Обмер — сборка и автотест
+    instance_type: mac_mini_m2
+    max_build_duration: 90
+    working_directory: ios-scanner
+    environment:
+      xcode: 16.4
+    triggering:
+      events:
+        - push
+      branch_patterns:
+        - pattern: 'obmer-*'
+          include: true
+          source: true
+      cancel_previous_builds: true
+    scripts:
+      - name: Создать проект Xcode
+        script: |
+          #!/usr/bin/env bash
+          set -e
+          which xcodegen || HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+          xcodegen generate
+          mkdir -p out/shots out/attachments
+      - name: Собрать приложение
+        script: |
+          #!/usr/bin/env bash
+          set -e
+          set -o pipefail
+          xcodebuild -project DPScanner.xcodeproj -target DPScanner \
+            -configuration Release -sdk iphoneos SYMROOT="$PWD/build" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            build 2>&1 | tee out/build.log | grep -E "error:|BUILD"
+          mkdir -p Payload
+          cp -R build/Release-iphoneos/DPScanner.app Payload/
+          zip -qr out/DPScanner-unsigned.ipa Payload
+      - name: Автотест на виртуальном iPhone
+        script: |
+          #!/usr/bin/env bash
+          set -e
+          PICK='import json,sys; d=json.load(sys.stdin)["devices"]; c=[x["udid"] for k,v in d.items() if "iOS-18-5" in k for x in v if x["name"]=="iPhone 16"]; print(c[0])'
+          UDID=$(xcrun simctl list devices available -j | python3 -c "$PICK")
+          echo "UDID=$UDID" >> "$CM_ENV"
+          xcrun simctl boot "$UDID" || true
+          xcrun simctl bootstatus "$UDID" -b
+          xcrun simctl io "$UDID" recordVideo --codec h264 --force out/ui-test.mov > out/rec.log 2>&1 &
+          REC=$!
+          sleep 2
+          set +e
+          set -o pipefail
+          TEST_RUNNER_SCREENSHOT_DIR="$PWD/out/shots" xcodebuild test \
+            -project DPScanner.xcodeproj -scheme DPScanner \
+            -destination "id=$UDID" -derivedDataPath "$PWD/dd" \
+            -resultBundlePath "$PWD/Tests.xcresult" \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" \
+            2>&1 | tee out/xcodebuild.log \
+            | grep -E "Test Case|error:|failed|passed|\[точность\]|\[рамки\]|XCTAssert|Executed"
+          CODE=${PIPESTATUS[0]}
+          kill -INT "$REC"; sleep 5
+          xcrun xcresulttool export attachments --path Tests.xcresult --output-path out/attachments
+          exit "$CODE"
+      # дорого по минутам: только с меткой [экраны] в сообщении коммита
+      - name: Экраны на других телефонах
+        script: |
+          #!/usr/bin/env bash
+          set -e
+          git log -1 --format=%B | grep -q '\[экраны\]' || exit 0
+          RT=com.apple.CoreSimulator.SimRuntime.iOS-18-5
+          bad=0
+          run() {   # метка, тип телефона, тема, размер шрифта, какие тесты
+            U=$(xcrun simctl create "obmer-$1" "$2" "$RT") || return 1
+            xcrun simctl boot "$U"; xcrun simctl bootstatus "$U" -b > /dev/null
+            xcrun simctl ui "$U" appearance "$3"
+            xcrun simctl ui "$U" content_size "$4"
+            ONLY=(); for t in $5; do ONLY+=(-only-testing:DPScannerUITests/ModesUITests${t%/}); done
+            set -o pipefail
+            TEST_RUNNER_SHOTS_TAG="$1" TEST_RUNNER_SCREENSHOT_DIR="$PWD/out/shots" xcodebuild test-without-building \
+              -project DPScanner.xcodeproj -scheme DPScanner -destination "id=$U" -derivedDataPath "$PWD/dd" "${ONLY[@]}" \
+              2>&1 | tee "out/xcodebuild-$1.log" | grep -E "error:|Test Case.*(failed|passed)|Executed" || bad=1
+            xcrun simctl shutdown "$U"; xcrun simctl delete "$U"
+          }
+          xcrun simctl shutdown "$UDID" || true
+          T=com.apple.CoreSimulator.SimDeviceType
+          run se-svetlaya "$T.iPhone-SE-3rd-generation" light large /
+          run max-tyomnaya "$T.iPhone-16-Pro-Max" dark large /
+          run se-krupno-tyomnaya "$T.iPhone-SE-3rd-generation" dark accessibility-medium "/testFirstStartAndBack /testSecondary /testUnderConstruction"
+          exit $bad
+    artifacts:
+      - ios-scanner/out/*.ipa
+      - ios-scanner/out/*.log
+      - ios-scanner/out/*.mov
+      - ios-scanner/out/shots/**
+      - ios-scanner/out/attachments/**
